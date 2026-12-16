@@ -136,7 +136,17 @@ export function MenuBar() {
 
   return (
     <div ref={ref} role="menubar" aria-label="Document menu" className="-ml-1.5 flex items-center">
-      {menus.map((menu, i) => {
+      {menus
+        .filter((menu) => store.isAdmin || menu.label === 'File' || menu.label === 'View')
+        .map((menu, i) => {
+        const menuItems = menu.items.filter((item) => {
+          if (store.isAdmin || item === 'separator') return true
+          if (menu.label === 'View' && item.label === 'Edit mode') return false
+          if (menu.label === 'File') {
+            return !['New blank playbook', 'Make a copy', 'Move to trash'].includes(item.label) && !item.label.startsWith('Move to ')
+          }
+          return true
+        })
         const open = openIndex === i
         return (
           <div key={menu.label} className="relative">
@@ -161,7 +171,7 @@ export function MenuBar() {
                 aria-label={menu.label}
                 className="absolute left-0 top-7 z-50 max-h-[70vh] w-60 overflow-y-auto rounded-md border border-border bg-popover py-1.5 shadow-lg"
               >
-                {menu.items.map((item, j) =>
+                {menuItems.map((item, j) =>
                   item === 'separator' ? (
                     <div key={`sep-${j}`} role="separator" className="my-1.5 h-px bg-border" />
                   ) : (

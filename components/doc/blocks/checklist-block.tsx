@@ -8,7 +8,7 @@ import type { ChecklistBlock, ChecklistItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 export function ChecklistBlockView({ block }: { block: ChecklistBlock }) {
-  const { mode, updateBlock, setFocusedBlock } = useStore()
+  const { mode, updateBlock, setFocusedBlock, isAdmin } = useStore()
   const editable = mode === 'edit'
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map())
 
@@ -88,9 +88,10 @@ export function ChecklistBlockView({ block }: { block: ChecklistBlock }) {
               role="checkbox"
               aria-checked={item.checked}
               aria-label={item.text || 'Checklist item'}
+              disabled={!isAdmin}
               onClick={() => updateItem(item.id, { checked: !item.checked })}
               className={cn(
-                'flex size-4.5 shrink-0 items-center justify-center rounded border transition-colors',
+                'flex size-4.5 shrink-0 items-center justify-center rounded border transition-colors disabled:cursor-not-allowed',
                 item.checked
                   ? 'border-profit bg-profit text-primary-foreground'
                   : 'border-input bg-card hover:border-foreground/40',
@@ -152,7 +153,9 @@ export function ChecklistBlockView({ block }: { block: ChecklistBlock }) {
             Add rule
           </button>
         ) : (
-          <span className="text-xs text-muted-foreground">Tick each rule as it confirms</span>
+          <span className="text-xs text-muted-foreground">
+            {isAdmin ? 'Tick each rule as it confirms' : 'View only — contact the admin to change rules'}
+          </span>
         )}
         <span className="font-mono text-xs text-muted-foreground">
           {done}/{total}

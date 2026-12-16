@@ -20,6 +20,7 @@ import { useDismiss } from '@/lib/use-dismiss'
 import { useIsClient } from '@/lib/use-is-client'
 import { cn } from '@/lib/utils'
 import { MenuBar } from './menu-bar'
+import { AuthControl } from '@/components/auth-control'
 
 function SaveStatus() {
   const { saveState, lastSavedAt } = useStore()
@@ -160,7 +161,7 @@ function ShareMenu() {
 }
 
 export function TopBar() {
-  const { active, mode, setMode, setTitle, goHome, toggleStar } = useStore()
+  const { active, mode, setMode, setTitle, goHome, toggleStar, isAdmin } = useStore()
 
   return (
     <header className="flex shrink-0 items-center gap-2 bg-card px-3 pb-1 pt-2 print:hidden">
@@ -179,13 +180,13 @@ export function TopBar() {
           <input
             value={active.title}
             onChange={(e) => setTitle(e.target.value)}
-            readOnly={mode === 'review'}
+            readOnly={!isAdmin || mode === 'review'}
             aria-label="Document title"
             placeholder="Untitled Playbook"
             size={Math.max(12, Math.min(48, active.title.length + 1))}
             className="min-w-0 truncate rounded border border-transparent px-1.5 text-lg text-foreground outline-none hover:border-border focus:border-profit read-only:hover:border-transparent"
           />
-          <button
+          {isAdmin && <button
             type="button"
             onClick={() => toggleStar(active.id)}
             aria-pressed={Boolean(active.starred)}
@@ -198,14 +199,14 @@ export function TopBar() {
                 active.starred && 'fill-current text-highlight-foreground',
               )}
             />
-          </button>
-          <MoveToFolder />
+          </button>}
+          {isAdmin && <MoveToFolder />}
           <SaveStatus />
         </div>
         <MenuBar />
       </div>
 
-      <div
+      {isAdmin ? <div
         role="radiogroup"
         aria-label="Document mode"
         className="flex h-9 items-center rounded-full border border-border p-0.5 text-sm font-medium"
@@ -227,9 +228,10 @@ export function TopBar() {
             {m === 'edit' ? 'Editing' : 'Review'}
           </button>
         ))}
-      </div>
+      </div> : <span className="rounded-full bg-muted px-3 py-2 text-xs text-muted-foreground">Read only</span>}
 
       <ShareMenu />
+      <AuthControl />
     </header>
   )
 }

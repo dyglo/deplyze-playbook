@@ -93,7 +93,7 @@ const selectClass =
   'h-8 shrink-0 rounded bg-transparent px-1.5 text-sm text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35'
 
 export function FormatToolbar() {
-  const { active, mode, zoom, setZoom, focusedBlockId, setBlockType, insertBlock, setMode } =
+  const { active, mode, zoom, setZoom, focusedBlockId, setBlockType, insertBlock, setMode, isAdmin } =
     useStore()
   const inline = useInlineState()
   const focused = active.blocks.find((b) => b.id === focusedBlockId)
@@ -233,15 +233,15 @@ export function FormatToolbar() {
             <Divider />
             <span className="flex shrink-0 items-center gap-2 px-2 text-sm text-muted-foreground">
               <Eye className="size-4" aria-hidden />
-              Review mode: read-only. Checklists stay clickable.
+              {isAdmin ? 'Review mode: read-only. Checklists stay clickable.' : 'Read-only access.'}
             </span>
-            <button
+            {isAdmin && <button
               type="button"
               onClick={() => setMode('edit')}
               className="shrink-0 rounded px-2 py-1 text-sm font-medium text-profit hover:bg-accent"
             >
               Back to editing
-            </button>
+            </button>}
           </>
         )}
       </div>

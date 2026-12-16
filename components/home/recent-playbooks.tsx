@@ -46,7 +46,7 @@ function matches(p: Playbook, q: string) {
 }
 
 function CardMenu({ playbook }: { playbook: Playbook }) {
-  const { openPlaybook, duplicatePlaybook, toggleStar, deletePlaybook, playbooks } =
+  const { openPlaybook, duplicatePlaybook, toggleStar, deletePlaybook, playbooks, isAdmin } =
     useStore()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -55,22 +55,24 @@ function CardMenu({ playbook }: { playbook: Playbook }) {
 
   const items = [
     { label: 'Open', icon: FileText, run: () => openPlaybook(playbook.id) },
-    { label: 'Make a copy', icon: Copy, run: () => duplicatePlaybook(playbook.id) },
-    {
-      label: playbook.starred ? 'Remove star' : 'Add star',
-      icon: Star,
-      run: () => toggleStar(playbook.id),
-    },
-    ...(playbooks.length > 1
-      ? [
-          {
-            label: 'Remove',
-            icon: Trash2,
-            run: () => deletePlaybook(playbook.id),
-            danger: true,
-          },
-        ]
-      : []),
+    ...(isAdmin ? [
+      { label: 'Make a copy', icon: Copy, run: () => duplicatePlaybook(playbook.id) },
+      {
+        label: playbook.starred ? 'Remove star' : 'Add star',
+        icon: Star,
+        run: () => toggleStar(playbook.id),
+      },
+      ...(playbooks.length > 1
+        ? [
+            {
+              label: 'Remove',
+              icon: Trash2,
+              run: () => deletePlaybook(playbook.id),
+              danger: true,
+            },
+          ]
+        : []),
+    ] : []),
   ]
 
   return (
