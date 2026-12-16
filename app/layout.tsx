@@ -11,6 +11,10 @@ export const metadata: Metadata = {
   description:
     'Codify your setups, run confluence checklists, size multi-entry positions, and review annotated trade charts.',
   generator: 'v0.app',
+  icons: {
+    icon: '/favicon.png',
+    apple: '/favicon.png',
+  },
 }
 
 export const viewport: Viewport = {
