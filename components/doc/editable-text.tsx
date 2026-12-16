@@ -41,10 +41,13 @@ export function EditableText({
   ariaLevel,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const htmlRef = useRef(html)
+  htmlRef.current = html
 
   useLayoutEffect(() => {
-    if (ref.current && ref.current.innerHTML !== html) {
-      ref.current.innerHTML = html
+    const el = ref.current
+    if (el && document.activeElement !== el && el.innerHTML !== html) {
+      el.innerHTML = html
     }
   }, [html])
 
@@ -69,6 +72,10 @@ export function EditableText({
         onChange(el.innerHTML)
       }}
       onFocus={onFocused}
+      onBlur={(e) => {
+        const el = e.currentTarget
+        if (el.innerHTML !== htmlRef.current) el.innerHTML = htmlRef.current
+      }}
       onPaste={(e) => {
         e.preventDefault()
         const text = e.clipboardData.getData('text/plain')
