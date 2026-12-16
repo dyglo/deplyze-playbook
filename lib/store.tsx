@@ -12,7 +12,12 @@ import {
 import { cloneBlocks } from './block-factories'
 import { sampleFolders, samplePlaybooks, uid } from './sample-data'
 import { instantiateTemplate, playbookTemplates } from './templates'
-import { saveWorkspace } from './workspace'
+import { loadAuthenticatedWorkspace, saveWorkspace } from './workspace'
+import { getBrowserSupabase } from './supabase'
+
+const ADMIN_EMAIL = 'tafartechlabs@gmail.com'
+
+type AuthUser = { id: string; email?: string; email_confirmed_at?: string | null }
 import type {
   AppView,
   Block,
@@ -37,6 +42,13 @@ type StoreValue = {
   lastSavedAt: number
   focusedBlockId: string | null
   focusRequest: string | null
+  currentUser: AuthUser | null
+  isAdmin: boolean
+  authOpen: boolean
+  setAuthOpen: (open: boolean) => void
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string) => Promise<string>
+  signOut: () => Promise<void>
   goHome: () => void
   openPlaybook: (id: string) => void
   createFromTemplate: (templateId: string) => void
@@ -81,22 +93,84 @@ export function StoreProvider({
   const [view, setView] = useState<AppView>('home')
   const [zoom, setZoom] = useState(100)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [mode, setMode] = useState<DocMode>('edit')
+  const [mode, setModeState] = useState<DocMode>('review')
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [authOpen, setAuthOpen] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [lastSavedAt, setLastSavedAt] = useState(() => Date.now())
   const [focusedBlockId, setFocusedBlock] = useState<string | null>(null)
   const [focusRequest, requestFocus] = useState<string | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingPlaybookId = useRef<string | null>(null)
+  const currentUserId = useRef<string | null>(null)
   const foldersRef = useRef(folders)
   const playbooksRef = useRef(playbooks)
   foldersRef.current = folders
   playbooksRef.current = playbooks
+
+  useEffect(() => {
+    const supabase = getBrowserSupabase()
+    if (!supabase) return
+    let active = true
+    const applyUser = async (user: AuthUser | null) => {
+      if (!active) return
+      const admin = Boolean(
+        user?.email?.toLowerCase() === ADMIN_EMAIL && user.email_confirmed_at,
+      )
+      const userChanged = currentUserId.current !== (user?.id ?? null)
+      currentUserId.current = user?.id ?? null
+      setCurrentUser(user)
+      setIsAdmin(admin)
+      setModeState(admin ? 'edit' : 'review')
+      if (!user) {
+        pendingPlaybookId.current = null
+        setView('home')
+        setFolders(sampleFolders)
+        setPlaybooks(samplePlaybooks)
+        setActiveId(samplePlaybooks[0].id)
+        return
+      }
+      if (!userChanged) return
+      setAuthOpen(false)
+      try {
+        const saved = await loadAuthenticatedWorkspace()
+        if (!active) return
+        foldersRef.current = saved.folders
+        playbooksRef.current = saved.playbooks
+        setFolders(saved.folders)
+        setPlaybooks(saved.playbooks)
+        setActiveId((current) => {
+          const nextId = pendingPlaybookId.current ?? current
+          const resolved = saved.playbooks.some((p) => p.id === nextId)
+            ? nextId
+            : saved.playbooks[0]?.id ?? ''
+          if (pendingPlaybookId.current) {
+            setView('editor')
+            pendingPlaybookId.current = null
+          }
+          return resolved
+        })
+      } catch {
+        setSaveState('saving')
+      }
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      void applyUser(session?.user ?? null)
+    })
+    void supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null))
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current)
   }, [])
 
   const markDirty = useCallback(() => {
+    if (!isAdmin) return
     setSaveState('saving')
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => {
@@ -113,13 +187,14 @@ export function StoreProvider({
           setSaveState('saving')
         })
     }, 700)
-  }, [])
+  }, [isAdmin])
 
   const active =
     playbooks.find((p) => p.id === activeId) ?? playbooks[0]
 
   const updateActive = useCallback(
     (fn: (p: Playbook) => Playbook) => {
+      if (!isAdmin) return
       setPlaybooks((prev) =>
         prev.map((p) =>
           p.id === activeId ? { ...fn(p), updatedAt: Date.now() } : p,
@@ -127,13 +202,59 @@ export function StoreProvider({
       )
       markDirty()
     },
-    [activeId, markDirty],
+    [activeId, isAdmin, markDirty],
   )
 
   const value = useMemo<StoreValue>(
     () => ({
       folders,
       playbooks,
+      currentUser,
+      isAdmin,
+      authOpen,
+      setAuthOpen,
+      signIn: async (email, password) => {
+        const supabase = getBrowserSupabase()
+        if (!supabase) throw new Error('Authentication is unavailable. Check the Supabase configuration.')
+        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) {
+          const message = /invalid login credentials/i.test(error.message)
+            ? 'Invalid email or password.'
+            : /email not confirmed/i.test(error.message)
+              ? 'Confirm your email before signing in.'
+              : error.status === 429
+                ? 'Too many attempts. Wait a moment and try again.'
+                : 'Sign-in failed unexpectedly. Try again later.'
+          throw new Error(message)
+        }
+      },
+      signUp: async (email, password) => {
+        const supabase = getBrowserSupabase()
+        if (!supabase) throw new Error('Authentication is unavailable. Check the Supabase configuration.')
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
+              `${window.location.origin}/auth/callback`,
+          },
+        })
+        if (error) {
+          const message = /already registered|already exists/i.test(error.message)
+            ? 'If this email can be used, check your inbox for the confirmation link.'
+            : error.status === 429
+              ? 'Too many signup attempts. Wait a moment and try again.'
+              : /password/i.test(error.message)
+                ? error.message
+                : 'Unable to create your account. Check your details and try again.'
+          throw new Error(message)
+        }
+        return 'Check your email for a confirmation link before signing in.'
+      },
+      signOut: async () => {
+        const supabase = getBrowserSupabase()
+        if (supabase) await supabase.auth.signOut()
+      },
       active,
       view,
       mode,
@@ -143,7 +264,10 @@ export function StoreProvider({
       lastSavedAt,
       focusedBlockId,
       focusRequest,
-      setMode,
+      setMode: (nextMode) => {
+        if (nextMode === 'edit' && !isAdmin) return
+        setModeState(nextMode)
+      },
       setZoom,
       toggleSidebar: () => setSidebarOpen((o) => !o),
       setFocusedBlock,
@@ -153,6 +277,11 @@ export function StoreProvider({
         setFocusedBlock(null)
       },
       openPlaybook: (id) => {
+        if (!currentUser) {
+          pendingPlaybookId.current = id
+          setAuthOpen(true)
+          return
+        }
         setActiveId(id)
         setFocusedBlock(null)
         setView('editor')
@@ -162,6 +291,7 @@ export function StoreProvider({
         setFocusedBlock(null)
       },
       createFromTemplate: (templateId) => {
+        if (!isAdmin) return
         const template =
           playbookTemplates.find((t) => t.id === templateId) ??
           playbookTemplates[0]
@@ -184,13 +314,14 @@ export function StoreProvider({
           prev.map((f) => (f.id === folderId ? { ...f, open: true } : f)),
         )
         setActiveId(playbook.id)
-        setMode('edit')
+        setModeState('edit')
         setView('editor')
         const firstEmpty = blocks.find((b) => isTextBlock(b) && b.html === '')
         requestFocus(firstEmpty?.id ?? null)
         markDirty()
       },
       duplicatePlaybook: (id) => {
+        if (!isAdmin) return
         const source = playbooks.find((p) => p.id === id)
         if (!source) return
         const copy: Playbook = {
@@ -206,6 +337,7 @@ export function StoreProvider({
         markDirty()
       },
       moveToFolder: (id, folderId) => {
+        if (!isAdmin) return
         setPlaybooks((prev) =>
           prev.map((p) =>
             p.id === id ? { ...p, folderId, updatedAt: Date.now() } : p,
@@ -217,12 +349,14 @@ export function StoreProvider({
         markDirty()
       },
       toggleStar: (id) => {
+        if (!isAdmin) return
         setPlaybooks((prev) =>
           prev.map((p) => (p.id === id ? { ...p, starred: !p.starred } : p)),
         )
         markDirty()
       },
       createPlaybook: (folderId) => {
+        if (!isAdmin) return
         const targetFolder =
           folderId ?? active?.folderId ?? folders[0]?.id ?? 'f-sweeps'
         const firstBlock = uid('b')
@@ -241,12 +375,13 @@ export function StoreProvider({
           prev.map((f) => (f.id === targetFolder ? { ...f, open: true } : f)),
         )
         setActiveId(playbook.id)
-        setMode('edit')
+        setModeState('edit')
         setView('editor')
         requestFocus(firstBlock)
         markDirty()
       },
       deletePlaybook: (id) => {
+        if (!isAdmin) return
         setPlaybooks((prev) => {
           if (prev.length <= 1) return prev
           const next = prev.filter((p) => p.id !== id)
@@ -256,6 +391,7 @@ export function StoreProvider({
         markDirty()
       },
       createFolder: () => {
+        if (!isAdmin) return
         setFolders((prev) => [
           ...prev,
           { id: uid('f'), name: 'New Strategy', open: true },
@@ -263,6 +399,7 @@ export function StoreProvider({
         markDirty()
       },
       renameFolder: (id, name) => {
+        if (!isAdmin) return
         setFolders((prev) =>
           prev.map((f) => (f.id === id ? { ...f, name } : f)),
         )
@@ -326,6 +463,9 @@ export function StoreProvider({
     [
       folders,
       playbooks,
+      currentUser,
+      isAdmin,
+      authOpen,
       active,
       activeId,
       view,

@@ -27,6 +27,7 @@ export function FolderSidebar() {
     renameFolder,
     toggleFolder,
     goHome,
+    isAdmin,
   } = useStore()
   const [outlineOpen, setOutlineOpen] = useState(true)
   const outline = active.blocks.filter(
@@ -50,14 +51,14 @@ export function FolderSidebar() {
           <ArrowLeft className="size-5" />
           All playbooks
         </button>
-        <button
+        {isAdmin && <button
           type="button"
           onClick={() => createPlaybook()}
           className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-border bg-card text-sm font-medium text-foreground shadow-sm hover:bg-muted"
         >
           <Plus className="size-4" />
           New Playbook
-        </button>
+        </button>}
       </div>
 
       <div className="soft-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-4">
@@ -69,14 +70,14 @@ export function FolderSidebar() {
         >
           Strategies
         </h2>
-        <button
+        {isAdmin && <button
           type="button"
           onClick={createFolder}
           aria-label="New strategy folder"
           className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
         >
           <FolderPlus className="size-3.5" />
-        </button>
+        </button>}
       </div>
 
       <ul className="flex flex-col gap-0.5 px-2">
@@ -104,20 +105,21 @@ export function FolderSidebar() {
                 <input
                   value={folder.name}
                   onChange={(e) => renameFolder(folder.id, e.target.value)}
+                  readOnly={!isAdmin}
                   aria-label="Folder name"
                   className="min-w-0 flex-1 truncate rounded bg-transparent px-1 text-sm font-medium text-sidebar-foreground outline-none focus:bg-card"
                 />
                 <span className="text-xs text-muted-foreground group-hover:hidden">
                   {docs.length}
                 </span>
-                <button
+                {isAdmin && <button
                   type="button"
                   onClick={() => createPlaybook(folder.id)}
                   aria-label={`New playbook in ${folder.name}`}
                   className="hidden rounded p-1 text-muted-foreground hover:bg-card hover:text-foreground group-hover:block"
                 >
                   <Plus className="size-3.5" />
-                </button>
+                </button>}
               </div>
 
               {folder.open && (
@@ -152,7 +154,7 @@ export function FolderSidebar() {
                             {doc.title || 'Untitled Playbook'}
                           </span>
                         </button>
-                        {playbooks.length > 1 && (
+                        {isAdmin && playbooks.length > 1 && (
                           <button
                             type="button"
                             onClick={() => deletePlaybook(doc.id)}

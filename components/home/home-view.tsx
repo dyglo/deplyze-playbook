@@ -4,9 +4,12 @@ import { useState } from 'react'
 import { FileText, Search, X } from 'lucide-react'
 import { RecentPlaybooks } from './recent-playbooks'
 import { TemplateStrip } from './template-strip'
+import { AuthControl } from '@/components/auth-control'
+import { useStore } from '@/lib/store'
 
 export function HomeView() {
   const [query, setQuery] = useState('')
+  const { isAdmin } = useStore()
 
   return (
     <div className="flex min-h-dvh flex-col bg-card">
@@ -39,11 +42,11 @@ export function HomeView() {
             </button>
           )}
         </div>
-        <span className="hidden w-32 shrink-0 lg:block" aria-hidden />
+        <AuthControl />
       </header>
 
       <main className="flex flex-1 flex-col">
-        {!query && <TemplateStrip />}
+        {!query && isAdmin && <TemplateStrip />}
         <RecentPlaybooks query={query} />
       </main>
     </div>

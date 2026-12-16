@@ -27,6 +27,16 @@ function toFolder(row: FolderRow): Folder {
   return { id: row.id, name: row.name, open: row.is_open }
 }
 
+const CHART_BUCKET = 'chart-images'
+const CHART_URL = /\/storage\/v1\/object\/(?:public|sign)\/chart-images\/([^?]+)/
+
+function chartPath(src: string | null) {
+  if (!src) return null
+  const match = CHART_URL.exec(src)
+  if (match) return decodeURIComponent(match[1])
+  return src.startsWith('uploads/') && !src.includes('..') ? src : null
+}
+
 function toPlaybook(row: PlaybookRow): Playbook {
   return {
     id: row.id,
@@ -38,7 +48,15 @@ function toPlaybook(row: PlaybookRow): Playbook {
   }
 }
 
-const CHART_BUCKET = 'chart-images'
+export async function loadChartImage(src: string) {
+  const path = chartPath(src)
+  if (!path) return src
+  const supabase = getBrowserSupabase()
+  if (!supabase) throw new Error('Supabase is not configured')
+  const { data, error } = await supabase.storage.from(CHART_BUCKET).download(path)
+  if (error) throw error
+  return URL.createObjectURL(data)
+}
 
 export async function uploadChartImage(file: Blob, contentType: string) {
   const supabase = db()
@@ -50,15 +68,11 @@ export async function uploadChartImage(file: Blob, contentType: string) {
     upsert: false,
   })
   if (error) throw error
-  return supabase.storage.from(CHART_BUCKET).getPublicUrl(path).data.publicUrl
+  return path
 }
 
 export async function deleteStoredChart(src: string | null) {
-  if (!src) return
-  const marker = `/${CHART_BUCKET}/`
-  const index = src.indexOf(marker)
-  if (index === -1) return
-  const path = decodeURIComponent(src.slice(index + marker.length).split('?')[0])
+  const path = chartPath(src)
   const supabase = db()
   if (!supabase || !path) return
   await supabase.storage.from(CHART_BUCKET).remove([path])
@@ -158,8 +172,14 @@ async function fetchWorkspace() {
   if (playbooks.error) throw playbooks.error
   return {
     folders: (folders.data as FolderRow[]).map(toFolder),
-    playbooks: (playbooks.data as PlaybookRow[]).map(toPlaybook),
+    playbooks: await Promise.all((playbooks.data as PlaybookRow[]).map(toPlaybook)),
   }
+}
+
+export async function loadAuthenticatedWorkspace() {
+  const workspace = await fetchWorkspace()
+  if (!workspace) throw new Error('Supabase is not configured')
+  return workspace
 }
 
 export async function loadWorkspace(): Promise<{ folders: Folder[]; playbooks: Playbook[] }> {

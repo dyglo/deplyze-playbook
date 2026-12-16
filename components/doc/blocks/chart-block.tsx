@@ -1,11 +1,11 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { ImagePlus, Plus, RefreshCw, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Download, ImagePlus, Plus, RefreshCw, X } from 'lucide-react'
 import { useStore } from '@/lib/store'
 import { uid } from '@/lib/sample-data'
 import type { ChartBlock, ChartTag, TagColor } from '@/lib/types'
-import { deleteStoredChart, uploadChartImage } from '@/lib/workspace'
+import { deleteStoredChart, loadChartImage, uploadChartImage } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
 const tagStyles: Record<TagColor, { chip: string; dot: string; label: string }> = {
@@ -39,6 +39,30 @@ export function ChartBlockView({ block }: { block: ChartBlock }) {
   const [dragging, setDragging] = useState(false)
   const [draft, setDraft] = useState('')
   const [draftColor, setDraftColor] = useState<TagColor>('rose')
+  const [displaySrc, setDisplaySrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let objectUrl: string | null = null
+    if (!block.src) {
+      setDisplaySrc(null)
+      return
+    }
+    void loadChartImage(block.src)
+      .then((src) => {
+        if (cancelled) {
+          if (src.startsWith('blob:')) URL.revokeObjectURL(src)
+          return
+        }
+        objectUrl = src.startsWith('blob:') ? src : null
+        setDisplaySrc(src)
+      })
+      .catch(() => setDisplaySrc(null))
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [block.src])
 
   const update = (patch: Partial<ChartBlock>) =>
     updateBlock<ChartBlock>(block.id, patch)
@@ -91,12 +115,29 @@ export function ChartBlockView({ block }: { block: ChartBlock }) {
 
       {block.src ? (
         <div className="group relative overflow-hidden rounded-lg border border-border bg-card">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={block.src}
-            alt={block.caption || 'Trade chart screenshot'}
-            className="block h-auto w-full"
-          />
+          {displaySrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={displaySrc}
+              alt={block.caption || 'Trade chart screenshot'}
+              className="block h-auto w-full"
+            />
+          ) : (
+            <div className="flex aspect-[2/1] items-center justify-center text-sm text-muted-foreground" role="status">
+              Loading chart image…
+            </div>
+          )}
+          {displaySrc && (
+            <a
+              href={displaySrc}
+              download={`${block.caption.trim() || 'playbook-chart'}.png`}
+              aria-label="Download chart image"
+              className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
+            >
+              <Download className="size-3.5" aria-hidden />
+              Download
+            </a>
+          )}
           {block.tags.length > 0 && (
             <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">
               {block.tags.map((tag) => (

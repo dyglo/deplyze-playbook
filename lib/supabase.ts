@@ -11,7 +11,7 @@ export function createSupabase(): SupabaseClient | null {
   const env = supabaseEnv()
   if (!env) return null
   return createClient(env.url, env.key, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   })
 }
 
